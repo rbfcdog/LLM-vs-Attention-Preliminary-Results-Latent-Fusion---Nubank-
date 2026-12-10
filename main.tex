@@ -1,0 +1,255 @@
+\documentclass[11pt, a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazilian]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{xcolor}
+
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=cyan}
+
+\title{Latent Fusion --- Resultados Preliminares: Atenção vs.\ LLM vs.\ Numérico}
+\author{Rodrigo Banin Ferraz de Camargo \\ \textit{Instituto de Computação -- UNICAMP} \\ \textit{Orientador: Prof.\ Dr.\ Allan Mariano de Souza}}
+\date{Dezembro de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Este documento apresenta os resultados preliminares de dois experimentos distintos que comparam modelos de atenção (fusão texto$\times$série temporal), modelos de linguagem hospedados (Llama 3.3 70B) e baselines numéricos para alocação de portfólio em um painel de 16 ativos negociados na NASDAQ/NYSE. Os experimentos foram conduzidos em protocolos separados, com universos, calendários e execução diferentes; seus números \textbf{não são diretamente comparáveis entre si}. O primeiro (25/10/2026) compara atenção, Llama e numérico em um protocolo legado com curvas rebasadas. O segundo (27/10/2026) implementa um protocolo pareado novo com rankings Borda e carteira Top 4 comum, mas a etapa Llama ainda não foi executada. Em ambos, o benchmark comprar e manter supera ou iguala os modelos ativos em algumas dimensões de risco, e nenhum contraste estatístico pareado exclui zero ao nível de 95\%.
+\end{abstract}
+
+\section{Contexto e advertências}
+
+\subsection{Dois protocolos, não um}
+
+Os resultados abaixo vêm de dois experimentos com protocolos diferentes:
+
+\begin{itemize}
+    \item \textbf{Experimento A} (25/10/2026, \S14): protocolo legado. Três carteiras independentes (atenção média de 3 NAVs, consenso Llama salvo, numérico médio) comparadas em uma janela de 89 sessões (15/06--20/10/2026) com curvas \textbf{rebasadas} para base 1. O Llama não foi treinado neste painel; suas decisões foram reaproveitadas de um protocolo anterior com estado de carteira e informação distintos.
+    \item \textbf{Experimento B} (27/10/2026, \S15): protocolo pareado novo. Ambos os braços recebem os mesmos 41 retornos conhecidos e até 8 manchetes por ativo, nas mesmas datas; três rankings por método são agregados por Borda em uma única carteira Top 4. Início em caixa, próximo fechamento, 10 bps, rebalanceamento só na troca de cesta. \textbf{A etapa Llama não foi executada}; o backup contém apenas atenção e numérico.
+\end{itemize}
+
+Não converter diferenças entre os dois experimentos em evidência causal isolada. Cada seção declara seu próprio protocolo.
+
+\subsection{Limitações comuns}
+
+\begin{itemize}
+    \item Notícias da captura RSS têm \texttt{first\_seen\_at} em 22--23/10/2026, posterior ao período de avaliação. A política \texttt{retrospective\_publication} não certifica disponibilidade histórica point-in-time.
+    \item O universo de 16 ativos e o painel de preços foram previamente inspecionados; não há certificação de dados OOS intocados.
+    \item MOMENT-1-small e MiniLM pré-treinados; memória e conhecimento pré-treinado não certificados.
+    \item Três sementes compartilham os mesmos preços e datas; não são três amostras temporais independentes.
+    \item Intervalos HAC/bootstrap são descritivos, sem correção pela seleção de toda a pesquisa histórica.
+\end{itemize}
+
+\section{Experimento A: protocolo legado (25/10/2026)}
+
+\subsection{Configuração}
+
+Painel de 598 sessões $\times$ 16 ativos (03/06/2024--20/10/2026). Janela de avaliação: 89 sessões (15/06--20/10/2026). Curvas rebasadas para base 1 na primeira sessão da janela; isso ignora posições e custos anteriores. Treino 70\%, validação 15\%, teste 15\%, com purga de rótulos. MOMENT-1-small (revisão \texttt{411e288}) e MiniLM congelados. Versões exportadas pelo Colab: sentence-transformers 5.7.0, transformers 5.20.2 --- divergem dos pins do notebook (2.3.1 / 4.33.3).
+
+\subsection{Resultados}
+
+\begin{table}[H]
+\centering
+\caption{Experimento A --- retornos líquidos em 89 sessões (15/06--20/10/2026), curvas rebasadas.}
+\label{tab:exp_a}
+\begin{tabular}{lrrrrr}
+\toprule
+Carteira & Retorno (\%) & Sharpe & Drawdown (\%) & Alfa anual (\%) & Beta \\
+\midrule
+Atenção (média 3 sementes) & 0{,}7698 & 0{,}2134 & $-$6{,}5911 & $-$13{,}0388 & 0{,}9208 \\
+Numérico (média 3 sementes) & $-$0{,}3491 & 0{,}0221 & $-$5{,}8348 & $-$15{,}8307 & 0{,}9018 \\
+Consenso Llama (salvo, rebasado) & 5{,}1538 & 0{,}7226 & $-$8{,}2474 & $-$0{,}3563 & 0{,}9620 \\
+Momentum Top 4 (rebasado) & 3{,}4994 & 0{,}5171 & $-$8{,}2474 & $-$4{,}7500 & 0{,}9717 \\
+Comprar e manter (rebasado) & 6{,}1510 & 1{,}2303 & $-$6{,}3647 & 0{,}0000 & 1{,}0000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{images/attention_vs_agentic_equity.png}
+\caption{Experimento A --- curvas de equity rebasadas. Atenção média de 3 NAVs vs.\ Llama vs.\ numérico vs.\ momentum vs.\ BH.}
+\label{fig:exp_a}
+\end{figure}
+
+\subsection{Contraste pareado atenção vs.\ Llama}
+
+A diferença acumulada atenção$-$Llama é $-$4{,}3840 p.p. O IC HAC5 de 95\% da média diária inclui zero: $[$$-$65{,}4160, 38{,}5716$]$ bps/ano ($p = 0{,}6129$). A desvantagem observada é compatível com a hipótese de menor desempenho médio da atenção neste recorte, mas \textbf{não estabelece} inferioridade estatística. A semente 42 da atenção (+11{,}07\%) supera o Llama (+5{,}15\%), constituindo um contraexemplo à afirmação universal.
+
+\subsection{Sensibilidade por semente}
+
+\begin{table}[H]
+\centering
+\caption{Experimento A --- retornos por semente individual (Top 4, mesmo motor).}
+\label{tab:exp_a_seeds}
+\begin{tabular}{lrr}
+\toprule
+Semente & Atenção (\%) & Numérico (\%) \\
+\midrule
+42 & +11{,}0736 & +11{,}3639 \\
+43 & +1{,}0801 & --- \\
+44 & $-$13{,}2009 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Interpretação sustentada}
+
+No painel de 16 ativos e na janela de avaliação, a carteira média de três inicializações do modelo residual de atenção obteve retorno líquido de 0{,}77\%, inferior aos 5{,}15\% do consenso Llama. A desvantagem observada de 4{,}38 p.p.\ é compatível com a hipótese de menor desempenho médio da abordagem de atenção, mas o intervalo pareado inclui zero, há forte dispersão entre inicializações, e o benchmark comprar e manter supera ambos.
+
+\section{Experimento B: protocolo pareado novo (27/10/2026)}
+
+\subsection{Configuração}
+
+Mesmo painel de 598 sessões $\times$ 16 ativos. Treino até 02/02/2026 (5.936 amostras), validação até 11/06/2026 (1.344 amostras). Teste: 19 decisões semanais (12/06--16/10/2026), 89 sessões valorizadas (15/06--20/10/2026). Ambos os braços recebem o mesmo contexto: 41 retornos diários conhecidos por ativo, volatilidade passada e até 8 manchetes. Três rankings por método $\rightarrow$ soma Borda $\rightarrow$ Top 4 equal-weight, rebalanceamento só na troca de cesta. Início em caixa/capital 1, 10 bps autofinanciados, sem liquidação final. Runtime: Python 3.11.13, Tesla T4, PyTorch 2.6.0+cu124, pins conferem com o manifesto de treino.
+
+\textbf{A etapa Llama não foi executada neste experimento.} O backup contém treinamento concluído, checkpoints e previsões completas para 19 decisões, mas nenhuma resposta Llama, cache SQLite ou relatório pareado.
+
+\subsection{Resultados dos controles disponíveis}
+
+\begin{table}[H]
+\centering
+\caption{Experimento B --- retornos líquidos em 89 sessões (15/06--20/10/2026), início em caixa. Sem Llama.}
+\label{tab:exp_b}
+\begin{tabular}{lrrrrr}
+\toprule
+Carteira & Retorno (\%) & Sharpe & Drawdown (\%) & Alfa anual (\%) & Beta \\
+\midrule
+Atenção --- Borda 3 sementes & \textbf{13{,}8133} & \textbf{1{,}7653} & $-$7{,}4674 & +11{,}1763 & 1{,}1535 \\
+Numérico --- Borda 3 sementes & 2{,}2780 & 0{,}4206 & $-$7{,}4601 & $-$13{,}8936 & 0{,}9173 \\
+Momentum 20 sessões Top 4 & 3{,}3960 & 0{,}5056 & $-$8{,}2474 & $-$14{,}3139 & 1{,}1051 \\
+Comprar e manter & 8{,}5020 & 1{,}6389 & $-$6{,}4884 & 0{,}0000 & 1{,}0000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{images/paired_control_equity.png}
+\caption{Experimento B --- curvas de equity dos quatro braços disponíveis. A curva Llama está ausente (etapa não executada).}
+\label{fig:exp_b}
+\end{figure}
+
+\subsection{Custos e intensidade de negociação}
+
+\begin{table}[H]
+\centering
+\caption{Experimento B --- custos e turnover. Turnover é notional negociado normalizado ao patrimônio, somado ao longo da amostra.}
+\label{tab:exp_b_costs}
+\begin{tabular}{lrrrrr}
+\toprule
+Carteira & Bruto (\%) & Líquido (\%) & Arrasto (p.p.) & Rebalances & Turnover \\
+\midrule
+Atenção & 16{,}9466 & 13{,}8133 & 3{,}1333 & 19 & 27{,}1377 \\
+Numérico & 5{,}2975 & 2{,}2780 & 3{,}0195 & 19 & 29{,}0709 \\
+Momentum & 4{,}9257 & 3{,}3960 & 1{,}5297 & 18 & 14{,}6791 \\
+BH & 8{,}6105 & 8{,}5020 & 0{,}1085 & 1 & 0{,}9990 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Contrastes pareados (secundários, sem Llama)}
+
+\begin{table}[H]
+\centering
+\caption{Experimento B --- contrastes atenção menos controle. IC HAC5 de 95\% da média diária, em bps/dia. Todos incluem zero.}
+\label{tab:exp_b_contrasts}
+\begin{tabular}{lrrrr}
+\toprule
+Contraste & Diferença acum.\ (p.p.) & Média diária (bps) & IC 95\% HAC5 (bps) & $p$ bilateral \\
+\midrule
+Atenção $-$ Numérico & +11{,}5352 & +12{,}2165 & [$-$5{,}8089; +30{,}2419] & 0{,}1841 \\
+Atenção $-$ Momentum & +10{,}4173 & +10{,}5805 & [$-$12{,}8139; +33{,}9748] & 0{,}3754 \\
+Atenção $-$ BH & +5{,}3113 & +5{,}9089 & [$-$8{,}6473; +20{,}4650] & 0{,}4263 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Sensibilidade por semente}
+
+\begin{table}[H]
+\centering
+\caption{Experimento B --- carteiras individuais por semente (Top 4, mesmo motor/calendário).}
+\label{tab:exp_b_seeds}
+\begin{tabular}{lrrr}
+\toprule
+Semente & Atenção (\%) & Numérico (\%) & Atenção $-$ Numérico (p.p.) \\
+\midrule
+42 & +12{,}6168 & +11{,}3639 & +1{,}2529 \\
+43 & $-$6{,}1500 & +2{,}2291 & $-$8{,}3792 \\
+44 & +9{,}5973 & +6{,}3508 & +3{,}2465 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A semente 43 é um contraexemplo à afirmação de ganho universal da atenção. O retorno Borda (13{,}81\%) supera as três carteiras individuais, mas isso não é seleção de semente: Borda agrega rankings antes da execução, escolhendo cestas diferentes.
+
+\subsection{Comparação descritiva entre experimentos}
+
+A tabela abaixo mostra a mesma atenção em dois protocolos. \textbf{Os números não são comparáveis}: o Experimento A usa média de NAVs e curvas rebasadas; o B usa Borda e início em caixa.
+
+\begin{table}[H]
+\centering
+\caption{Atenção nos dois experimentos --- protocolos diferentes, não comparáveis diretamente.}
+\label{tab:cross}
+\begin{tabular}{lrr}
+\toprule
+ & Exp.\ A (legado, rebasado) & Exp.\ B (pareado, início em caixa) \\
+\midrule
+Atenção & 0{,}7698\% & 13{,}8133\% \\
+Numérico & $-$0{,}3491\% & 2{,}2780\% \\
+Llama & 5{,}1538\% & --- (não executado) \\
+BH & 6{,}1510\% & 8{,}5020\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Qualidade do sinal supervisionado}
+
+No Experimento B, 18 das 19 decisões têm alvo completo de cinco sessões. Alvo: $P_i[t+6]/P_i[t+1]-1$ menos a média do universo.
+
+\begin{table}[H]
+\centering
+\caption{Experimento B --- MSE e rank IC transversal por semente no teste (288 ativo-datas por semente).}
+\label{tab:signal}
+\begin{tabular}{lrlllr}
+\toprule
+Semente & MSE aten. & MSE num. & Rank IC aten. & Rank IC num. \\
+\midrule
+42 & 0{,}002175 & 0{,}002173 & 0{,}0376 & 0{,}0374 \\
+43 & 0{,}002222 & 0{,}002217 & $-$0{,}0016 & 0{,}0379 \\
+44 & 0{,}002193 & 0{,}002206 & 0{,}0492 & 0{,}0528 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A atenção piora o MSE em duas sementes e melhora em uma. O ganho da carteira Borda não corresponde a uma melhoria uniforme do erro de previsão.
+
+\section{Proveniência e auditoria}
+
+\subsection{Experimento A}
+
+Export do Colab em \texttt{outputs/attention\_vs\_agentic\_colab/colab\_export\_20261025/}. Seis arquivos com hashes verificados. Métricas recomputadas com erro máximo absoluto $1{,}32 \times 10^{-14}$. Sem checkpoints, previsões ou históricos de treino exportados; não há certificação causal do treino.
+
+\subsection{Experimento B}
+
+Backup do Drive preservado em \texttt{outputs/paired\_attention\_colab/historical\_v1\_export\_20261027/}. 101 arquivos verificados contra o índice de backup; 35 arquivos de encoders deliberadamente excluídos da transferência (hashes registrados, bytes não auditados localmente). 47 fontes de código congeladas conferidas contra ZIP e fonte local. 7.280 rótulos purgados reproduzidos exatamente. 19 previsões verificadas: 95 bindings de recibos, 167.776 células de prefixos de preços, 1.824 scores finitos, 114 rankings reproduzidos. Maior erro do ledger independente: $1{,}33 \times 10^{-15}$. Análise em \texttt{outputs/paired\_attention\_colab/analysis\_20261027/}.
+
+\section{Conclusão e próximos passos}
+
+\begin{enumerate}
+    \item No protocolo legado (Exp.\ A), a atenção teve menor retorno médio observado que o Llama e o BH; o IC pareado inclui zero.
+    \item No protocolo pareado novo (Exp.\ B), a atenção Borda superou numérico, momentum e BH nos retornos pontuais; novamente, todos os ICs incluem zero.
+    \item Os dois experimentos não são comparáveis diretamente; não usar a diferença entre eles como evidência causal isolada.
+    \item A etapa Llama no protocolo pareado (Exp.\ B) ainda não foi executada; isso requer autorização explícita de API e quota de até 57 requests sobre os 19 contextos congelados.
+    \item Nenhum resultado constitui superioridade estatisticamente estabelecida. A formulação adequada é ``menor/desvantagem observada neste recorte'', não ``comprovadamente pior/melhor''.
+\end{enumerate}
+
+\end{document}
